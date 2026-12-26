@@ -12,6 +12,7 @@ class DashboardResponse(BaseModel):
     lotes_criticos: List[Dict[str, Any]]
     movimientos: List[Dict[str, Any]]
     estado_lotes: Dict[str, Any]
+    ventas_diarias: List[Dict[str, Any]]
 
 
 # ==========================================
@@ -92,10 +93,10 @@ class VentaFacturaResponse(BaseModel):
 
 # Esquema base para los Insumos Agrícolas
 class InsumoBase(BaseModel):
-    nombre: str = Field(..., example="Fertilizante NPK 20-20-20")
-    categoria: str = Field(..., example="Fertilizantes")  # Semillas, Fertilizantes, Pesticidas, etc.
-    unidad_medida: str = Field(..., example="kg")          # kg, Litros, Unidades
-    stock_minimo: float = Field(..., gte=0, example=10.0)
+    nombre: str = Field(..., min_length=1, max_length=100, example="Fertilizante NPK 20-20-20")
+    categoria: str = Field(..., min_length=1, max_length=50, example="Fertilizantes")  # Semillas, Fertilizantes, Pesticidas, etc.
+    unidad_medida: str = Field(..., min_length=1, max_length=20, example="kg")          # kg, Litros, Unidades
+    stock_minimo: float = Field(..., ge=0, le=99_999_999, example=10.0)
 
 # Esquema para recibir datos desde el Frontend (Creación)
 class InsumoCreate(InsumoBase):

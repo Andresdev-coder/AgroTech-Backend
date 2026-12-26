@@ -26,6 +26,8 @@ class Producto(Base):
     id_producto = Column(Integer, primary_key=True, autoincrement=True)
     nombre_insumo = Column(String(100), nullable=False)
     categoria = Column(String(50), nullable=False)
+    unidad_medida = Column(String(20), nullable=False, server_default="kg")
+    stock_minimo = Column(Numeric(10, 2), nullable=False, server_default="50")
 
     # Relación uno a muchos con lotes
     lotes = relationship("Lote", back_populates="producto")

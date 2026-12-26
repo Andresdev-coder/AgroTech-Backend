@@ -40,6 +40,8 @@ CREATE TABLE productos (
     id_producto INT AUTO_INCREMENT,
     nombre_insumo VARCHAR(100) NOT NULL,
     categoria VARCHAR(50) NOT NULL,
+    unidad_medida VARCHAR(20) NOT NULL DEFAULT 'kg',
+    stock_minimo DECIMAL(10,2) NOT NULL DEFAULT 50,
     CONSTRAINT PK_productos PRIMARY KEY (id_producto)
 ) ENGINE=InnoDB;
 

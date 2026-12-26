@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Importamos la conexión, los modelos y el esquema de validación
 from app.core.dependencies import require_roles
@@ -109,6 +109,24 @@ async def get_dashboard_data(db: Session = Depends(get_db)):
             "fecha": mov.fecha_ingreso.strftime("%d/%m/%Y %H:%M")
         })
 
+    # 8. Ventas por día de las últimas dos semanas (los días sin ventas van en cero)
+    inicio_ventas = hoy - timedelta(days=13)
+    ventas_por_dia = dict(
+        db.execute(
+            text("""
+                SELECT DATE(fecha_venta), SUM(total_factura)
+                FROM ventas
+                WHERE fecha_venta >= :inicio
+                GROUP BY DATE(fecha_venta)
+            """),
+            {"inicio": inicio_ventas},
+        ).tuples().all()
+    )
+    ventas_diarias = []
+    for i in range(14):
+        dia = inicio_ventas + timedelta(days=i)
+        ventas_diarias.append({"fecha": dia.isoformat(), "total": float(ventas_por_dia.get(dia, 0))})
+
     # Enviamos todo consolidado al Frontend, incluyendo el nuevo estado_lotes
     return {
         "kpis": kpis_real,
@@ -120,5 +138,6 @@ async def get_dashboard_data(db: Session = Depends(get_db)):
             "verde": verdes,
             "amarillo": amarillos,
             "rojo": rojos
-        }
+        },
+        "ventas_diarias": ventas_diarias
     }

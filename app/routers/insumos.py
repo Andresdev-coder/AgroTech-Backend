@@ -24,9 +24,8 @@ def obtener_insumos(db: Session = Depends(get_db)):
         # Sumamos dinámicamente las existencias de todos sus lotes asociados
         stock_total = sum(lote.cantidad_actual for lote in p.lotes)
         
-        # Lógica profesional de semaforización basada en tu stock_minimo (asumimos 50 para el ejemplo)
-        stock_minimo_ejemplo = 50.0
-        if stock_total > stock_minimo_ejemplo:
+        # Semaforización según el stock mínimo definido para cada insumo
+        if stock_total > p.stock_minimo:
             estado = "Seguro"
         elif stock_total > 0:
             estado = "Alerta"
@@ -37,8 +36,8 @@ def obtener_insumos(db: Session = Depends(get_db)):
             "id": p.id_producto,
             "nombre": p.nombre_insumo,
             "categoria": p.categoria,
-            "unidad_medida": "kg",  # Valor estándar por defecto o puedes mapearlo
-            "stock_minimo": stock_minimo_ejemplo,
+            "unidad_medida": p.unidad_medida,
+            "stock_minimo": p.stock_minimo,
             "stock_actual": float(stock_total),
             "estado": estado,
             "fecha_creacion": datetime.now()  # Registra el momento de la consulta o creación
@@ -51,7 +50,9 @@ def crear_insumo(insumo: InsumoCreate, db: Session = Depends(get_db)):
     # 1. Creamos la entidad general del producto
     nuevo_producto = models.Producto(
         nombre_insumo=insumo.nombre,
-        categoria=insumo.categoria
+        categoria=insumo.categoria,
+        unidad_medida=insumo.unidad_medida,
+        stock_minimo=insumo.stock_minimo,
     )
     db.add(nuevo_producto)
     db.commit()  # Confirmamos para generar el id_producto autoincremental
@@ -74,9 +75,23 @@ def crear_insumo(insumo: InsumoCreate, db: Session = Depends(get_db)):
         "id": nuevo_producto.id_producto,
         "nombre": nuevo_producto.nombre_insumo,
         "categoria": nuevo_producto.categoria,
-        "unidad_medida": insumo.unidad_medida,
-        "stock_minimo": insumo.stock_minimo,
+        "unidad_medida": nuevo_producto.unidad_medida,
+        "stock_minimo": nuevo_producto.stock_minimo,
         "stock_actual": 0.0,
         "estado": "Crítico",  # Al crearse con 0 de stock arranca en Crítico
         "fecha_creacion": datetime.now()
     }
+
+
+@router.put("/{id_producto}", dependencies=[Depends(require_roles("admin", "bodeguero"))])
+def actualizar_insumo(id_producto: int, insumo: InsumoCreate, db: Session = Depends(get_db)):
+    producto = db.query(models.Producto).filter(models.Producto.id_producto == id_producto).first()
+    if not producto:
+        raise HTTPException(status_code=404, detail="El insumo no existe.")
+
+    producto.nombre_insumo = insumo.nombre
+    producto.categoria = insumo.categoria
+    producto.unidad_medida = insumo.unidad_medida
+    producto.stock_minimo = insumo.stock_minimo
+    db.commit()
+    return {"message": "Insumo actualizado."}

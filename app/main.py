@@ -48,37 +48,45 @@ app.include_router(usuarios.router)
 
 
 @app.on_event("startup")
-def ensure_sales_columns():
-    columns = {
-        "cliente_nombre": "VARCHAR(120) NULL",
-        "cliente_nit": "VARCHAR(40) NULL",
-        "subtotal_factura": "DECIMAL(10,2) NOT NULL DEFAULT 0",
-        "descuento_porcentaje": "DECIMAL(5,2) NOT NULL DEFAULT 0",
-        "descuento_valor": "DECIMAL(10,2) NOT NULL DEFAULT 0",
-        "iva_porcentaje": "DECIMAL(5,2) NOT NULL DEFAULT 19",
-        "iva_valor": "DECIMAL(10,2) NOT NULL DEFAULT 0",
-        "total_factura": "DECIMAL(10,2) NOT NULL DEFAULT 0",
+def ensure_columns():
+    # Agrega a bases ya existentes las columnas que se sumaron después.
+    tables = {
+        "ventas": {
+            "cliente_nombre": "VARCHAR(120) NULL",
+            "cliente_nit": "VARCHAR(40) NULL",
+            "subtotal_factura": "DECIMAL(10,2) NOT NULL DEFAULT 0",
+            "descuento_porcentaje": "DECIMAL(5,2) NOT NULL DEFAULT 0",
+            "descuento_valor": "DECIMAL(10,2) NOT NULL DEFAULT 0",
+            "iva_porcentaje": "DECIMAL(5,2) NOT NULL DEFAULT 19",
+            "iva_valor": "DECIMAL(10,2) NOT NULL DEFAULT 0",
+            "total_factura": "DECIMAL(10,2) NOT NULL DEFAULT 0",
+        },
+        "productos": {
+            "unidad_medida": "VARCHAR(20) NOT NULL DEFAULT 'kg'",
+            "stock_minimo": "DECIMAL(10,2) NOT NULL DEFAULT 50",
+        },
     }
 
     with engine.begin() as connection:
-        for column_name, column_definition in columns.items():
-            exists = connection.execute(
-                text(
-                    """
-                    SELECT COUNT(*)
-                    FROM information_schema.columns
-                    WHERE table_schema = DATABASE()
-                      AND table_name = 'ventas'
-                      AND column_name = :column_name
-                    """
-                ),
-                {"column_name": column_name},
-            ).scalar()
+        for table_name, columns in tables.items():
+            for column_name, column_definition in columns.items():
+                exists = connection.execute(
+                    text(
+                        """
+                        SELECT COUNT(*)
+                        FROM information_schema.columns
+                        WHERE table_schema = DATABASE()
+                          AND table_name = :table_name
+                          AND column_name = :column_name
+                        """
+                    ),
+                    {"table_name": table_name, "column_name": column_name},
+                ).scalar()
 
-            if not exists:
-                connection.execute(
-                    text(f"ALTER TABLE ventas ADD COLUMN {column_name} {column_definition}")
-                )
+                if not exists:
+                    connection.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}")
+                    )
 
 
 @app.get("/")

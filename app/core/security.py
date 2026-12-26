@@ -1,15 +1,13 @@
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 from jose import jwt
-from passlib.context import CryptContext
 
 from app.core.config import ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, SECRET_KEY
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
 
 
 def verify_password(plain_password: str, stored_password: str) -> bool:
@@ -18,7 +16,10 @@ def verify_password(plain_password: str, stored_password: str) -> bool:
 
     # Soporta credenciales semilla en texto plano y contraseñas ya hasheadas.
     if stored_password.startswith("$2a$") or stored_password.startswith("$2b$") or stored_password.startswith("$2y$"):
-        return pwd_context.verify(plain_password, stored_password)
+        try:
+            return bcrypt.checkpw(plain_password.encode("utf-8"), stored_password.encode("utf-8"))
+        except ValueError:  # más de 72 bytes o hash dañado
+            return False
 
     return plain_password == stored_password
 

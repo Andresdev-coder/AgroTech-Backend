@@ -20,8 +20,9 @@ class MovimientoCreate(BaseModel):
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def registrar_salida(movimiento: MovimientoCreate, connection = Depends(get_db)):
     try:
-        # 1. Verificar si el lote existe por su id_lote y obtener el stock actual
-        sql_lote = text("SELECT cantidad_actual, codigo_lote FROM lotes WHERE id_lote = :id_lote")
+        # 1. Verificar que el lote exista y bloquearlo hasta el commit, para que
+        # otra salida o venta simultánea no descuente sobre el mismo stock
+        sql_lote = text("SELECT cantidad_actual, codigo_lote FROM lotes WHERE id_lote = :id_lote FOR UPDATE")
         result_lote = connection.execute(sql_lote, {"id_lote": movimiento.id_lote}).fetchone()
         
         if not result_lote:

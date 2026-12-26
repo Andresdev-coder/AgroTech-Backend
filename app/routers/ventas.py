@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -111,10 +113,10 @@ def _registrar_venta_base(
 
     lote_query = text(
         """
-        SELECT l.id_lote, l.codigo_lote, l.cantidad_actual, p.nombre_insumo
-        FROM lotes l
-        INNER JOIN productos p ON p.id_producto = l.id_producto
-        WHERE l.id_lote = :id_lote
+        SELECT codigo_lote, cantidad_actual, fecha_vencimiento
+        FROM lotes
+        WHERE id_lote = :id_lote
+        FOR UPDATE
         """
     )
 
@@ -133,18 +135,32 @@ def _registrar_venta_base(
         """
     )
 
-    subtotal_factura = 0.0
-
-    for item in items:
-        lote = connection.execute(lote_query, {"id_lote": item["id_lote"]}).fetchone()
+    # Bloquea los lotes hasta el commit para que dos ventas simultáneas no lean el
+    # mismo stock. Siempre en el mismo orden, para evitar bloqueos cruzados.
+    lotes = {}
+    for id_lote in sorted({item["id_lote"] for item in items}):
+        lote = connection.execute(lote_query, {"id_lote": id_lote}).fetchone()
 
         if not lote:
             raise HTTPException(
                 status_code=404,
-                detail=f"El lote con ID {item['id_lote']} no existe.",
+                detail=f"El lote con ID {id_lote} no existe.",
             )
 
-        lote_data = lote._mapping
+        # Mismo criterio que Alertas y Dashboard: el día de vencimiento ya cuenta como vencido.
+        vencimiento = lote._mapping["fecha_vencimiento"]
+        if vencimiento <= date.today():
+            raise HTTPException(
+                status_code=400,
+                detail=f"El lote {lote._mapping['codigo_lote']} venció el {vencimiento:%d/%m/%Y} y no se puede vender.",
+            )
+
+        lotes[id_lote] = dict(lote._mapping)
+
+    subtotal_factura = 0.0
+
+    for item in items:
+        lote_data = lotes[item["id_lote"]]
         cantidad_actual = int(lote_data["cantidad_actual"])
         cantidad = int(item["cantidad"])
         precio_unitario = float(item["precio_unitario"])
@@ -156,6 +172,7 @@ def _registrar_venta_base(
             )
 
         nuevo_stock = cantidad_actual - cantidad
+        lote_data["cantidad_actual"] = nuevo_stock
         subtotal = round(cantidad * precio_unitario, 2)
         subtotal_factura = round(subtotal_factura + subtotal, 2)
 
