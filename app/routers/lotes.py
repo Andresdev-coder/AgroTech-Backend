@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import date
 from typing import List
 from app.core.dependencies import require_roles
@@ -18,6 +18,12 @@ class LoteCreate(BaseModel):
     cantidad_inicial: int
     fecha_vencimiento: date
     id_producto: int
+
+class LoteEntrada(BaseModel):
+    cantidad: int = Field(..., gt=0)
+
+class LoteVencimiento(BaseModel):
+    fecha_vencimiento: date
 
 # Esquema para responder los datos ordenados
 class LoteResponse(BaseModel):
@@ -95,3 +101,50 @@ def crear_lote(lote: LoteCreate, connection = Depends(get_db)):
         # Si algo falla a nivel de base de datos, hacemos rollback para limpiar la sesión
         connection.rollback()
         raise HTTPException(status_code=500, detail=f"Error en la base de datos: {str(e)}")
+
+# 3. ENDPOINT: Agregar unidades a un lote existente (mismo código y vencimiento)
+@router.post("/{id_lote}/entrada", dependencies=[Depends(require_roles("admin", "bodeguero"))])
+def agregar_unidades(id_lote: int, entrada: LoteEntrada, connection = Depends(get_db)):
+    # Bloqueamos el lote para no pisar una venta o salida simultánea
+    lote = connection.execute(
+        text("SELECT codigo_lote, fecha_vencimiento FROM lotes WHERE id_lote = :id_lote FOR UPDATE"),
+        {"id_lote": id_lote},
+    ).fetchone()
+
+    if not lote:
+        raise HTTPException(status_code=404, detail="El lote no existe.")
+    if lote.fecha_vencimiento <= date.today():
+        raise HTTPException(
+            status_code=400,
+            detail=f"El lote {lote.codigo_lote} está vencido. Registra las unidades nuevas en otro lote.",
+        )
+
+    # cantidad_inicial es el total ingresado: así, inicial - actual sigue siendo lo que ha salido
+    connection.execute(
+        text("""
+            UPDATE lotes
+            SET cantidad_inicial = cantidad_inicial + :cantidad,
+                cantidad_actual = cantidad_actual + :cantidad
+            WHERE id_lote = :id_lote
+        """),
+        {"cantidad": entrada.cantidad, "id_lote": id_lote},
+    )
+    connection.commit()
+    return {"message": f"Se agregaron {entrada.cantidad} unidades al lote {lote.codigo_lote}."}
+
+# 4. ENDPOINT: Corregir una fecha de vencimiento mal digitada (solo administrador)
+@router.put("/{id_lote}/vencimiento", dependencies=[Depends(require_roles("admin"))])
+def corregir_vencimiento(id_lote: int, datos: LoteVencimiento, connection = Depends(get_db)):
+    lote = connection.execute(
+        text("SELECT codigo_lote FROM lotes WHERE id_lote = :id_lote FOR UPDATE"),
+        {"id_lote": id_lote},
+    ).fetchone()
+    if not lote:
+        raise HTTPException(status_code=404, detail="El lote no existe.")
+
+    connection.execute(
+        text("UPDATE lotes SET fecha_vencimiento = :fecha WHERE id_lote = :id_lote"),
+        {"fecha": datos.fecha_vencimiento, "id_lote": id_lote},
+    )
+    connection.commit()
+    return {"message": f"Fecha del lote {lote.codigo_lote} corregida."}

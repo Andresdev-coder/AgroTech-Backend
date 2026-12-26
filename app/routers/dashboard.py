@@ -51,7 +51,7 @@ async def get_dashboard_data(db: Session = Depends(get_db)):
     ).scalar() or 0
 
     kpis_real = [
-        {"title": "Total Insumos", "value": str(total_insumos), "subtitle": "Productos registrados", "icon": "Boxes", "iconBg": "bg-teal-50 text-teal-600"},
+        {"title": "Total Insumos", "value": str(total_insumos), "subtitle": "Productos registrados", "icon": "Boxes", "iconBg": "bg-brand-50 text-brand-600"},
         {"title": "Stock Total", "value": f"{stock_total:,}", "subtitle": "Unidades disponibles", "icon": "Layers", "iconBg": "bg-amber-50 text-amber-600"},
         {"title": "Lotes Críticos", "value": str(lotes_criticos_count), "subtitle": "Requieren atención", "icon": "AlertTriangle", "iconBg": "bg-red-50 text-red-600"},
         {"title": "Ventas del Mes", "value": str(float(ventas_mes)), "subtitle": "Total facturado este mes", "icon": "DollarSign", "iconBg": "bg-blue-50 text-blue-600"}
